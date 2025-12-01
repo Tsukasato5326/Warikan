@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>割り勘ツール</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 900px;
+      margin: 20px auto;
+      padding: 0 12px;
+      line-height: 1.6;
+      background: #f5f5f5;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 0.5rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      margin-bottom: 16px;
+    }
+    label {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    input[type="number"],
+    input[type="text"] {
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 0.9rem;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      margin-top: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .row > div {
+      flex: 1;
+      min-width: 120px;
+    }
+    button {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.9rem;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      transition: transform 0.05s ease, box-shadow 0.05s ease, opacity 0.15s;
+    }
+    button:hover {
+      opacity: 0.9;
+      box-shadow: 0 2px 6px rgba(37,99,235,0.4);
+      transform: translateY(-1px);
+    }
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+      box-shadow: none;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid #e5e7eb;
+      padding: 6px 8px;
+      text-align: left;
+    }
+    th {
+      background: #f3f4f6;
+    }
+    .small {
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      margin-left: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>割り勘ツール</h1>
+  <p class="small">
+    ① 人数と名前を入れる → ② 明細（品目・金額・参加者）を追加 → ③ 「計算する」を押すだけで、<br>
+    各自が支払う金額を自動計算します。
+  </p>
+
+  <!-- 人数・名前設定 -->
+  <div class="card">
+    <h2 style="font-size:1.1rem;margin-top:0;">1. 人数と名前</h2>
+    <div class="row">
+      <div style="max-width:160px;">
+        <label for="numPeople">人数</label>
+        <input type="number" id="numPeople" min="1" value="3">
+      </div>
+      <div>
+        <button id="setPeopleBtn">人数に応じて名前欄を作る</button>
+        <span class="small">※ 名前は空のままでもOK（「1人目」などになります）</span>
+      </div>
+    </div>
+    <div id="peopleContainer" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- 明細入力 -->
+  <div class="card">
+    <h2 style="font-size:1.1rem;margin-top:0;">2. 明細（何を誰が払うか）</h2>
+    <p class="small">
+      1行が1つの品目です。<br>
+      「参加者」の列には、その品目に参加した人の番号をカンマ区切りで入力してください（例： <strong>1,2,3</strong>）。
+    </p>
+    <button id="addItemRowBtn" class="secondary">行を追加</button>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:35%;">品目</th>
+          <th style="width:20%;">金額（円）</th>
+          <th>参加者の番号<span class="badge">例: 1,2</span></th>
+        </tr>
+      </thead>
+      <tbody id="itemsTableBody">
+        <!-- JSで行を追加 -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 計算と結果 -->
+  <div class="card">
+    <h2 style="font-size:1.1rem;margin-top:0;">3. 計算</h2>
+    <div class="row" style="margin-bottom:10px;">
+      <div style="max-width:220px;">
+        <label for="rounding">端数処理</label>
+        <select id="rounding" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #ccc;font-size:0.9rem;">
+          <option value="none">そのまま（小数点あり）</option>
+          <option value="round">1円単位に四捨五入</option>
+          <option value="ceil">1円単位で切り上げ</option>
+          <option value="floor">1円単位で切り捨て</option>
+        </select>
+      </div>
+    </div>
+    <button id="calcBtn">計算する</button>
+    <div id="resultContainer" style="margin-top:14px;"></div>
+  </div>
+
+  <script>
+    // 人数に応じて名前入力欄を生成
+    const numPeopleInput = document.getElementById('numPeople');
+    const setPeopleBtn = document.getElementById('setPeopleBtn');
+    const peopleContainer = document.getElementById('peopleContainer');
+
+    setPeopleBtn.addEventListener('click', () => {
+      const n = parseInt(numPeopleInput.value, 10);
+      if (isNaN(n) || n <= 0) {
+        alert('人数を1以上で入力してください');
+        return;
+      }
+      peopleContainer.innerHTML = '';
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      thead.innerHTML = '<tr><th style="width:80px;">番号</th><th>名前（任意）</th></tr>';
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+
+      for (let i = 1; i <= n; i++) {
+        const tr = document.createElement('tr');
+        const tdNo = document.createElement('td');
+        tdNo.textContent = i + '人目';
+        const tdName = document.createElement('td');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'person-name-input';
+        input.dataset.index = i;
+        input.placeholder = '例：太郎';
+        tdName.appendChild(input);
+        tr.appendChild(tdNo);
+        tr.appendChild(tdName);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      peopleContainer.appendChild(table);
+    });
+
+    // 明細行を追加する関数
+    const itemsTableBody = document.getElementById('itemsTableBody');
+    const addItemRowBtn = document.getElementById('addItemRowBtn');
+
+    function addItemRow(defaultName = '', defaultPrice = '', defaultParticipants = '') {
+      const tr = document.createElement('tr');
+
+      const tdName = document.createElement('td');
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'item-name-input';
+      nameInput.value = defaultName;
+      nameInput.placeholder = '例：焼肉・ドリンク';
+      tdName.appendChild(nameInput);
+
+      const tdPrice = document.createElement('td');
+      const priceInput = document.createElement('input');
+      priceInput.type = 'number';
+      priceInput.className = 'item-price-input';
+      priceInput.min = '0';
+      priceInput.value = defaultPrice;
+      priceInput.placeholder = '例：12000';
+      tdPrice.appendChild(priceInput);
+
+      const tdParticipants = document.createElement('td');
+      const participantsInput = document.createElement('input');
+      participantsInput.type = 'text';
+      participantsInput.className = 'item-participants-input';
+      participantsInput.value = defaultParticipants;
+      participantsInput.placeholder = '例：1,2,3';
+      tdParticipants.appendChild(participantsInput);
+
+      tr.appendChild(tdName);
+      tr.appendChild(tdPrice);
+      tr.appendChild(tdParticipants);
+      itemsTableBody.appendChild(tr);
+    }
+
+    addItemRowBtn.addEventListener('click', () => {
+      addItemRow();
+    });
+
+    // 初期行を1つ作っておく
+    addItemRow();
+
+    // 計算処理
+    const calcBtn = document.getElementById('calcBtn');
+    const resultContainer = document.getElementById('resultContainer');
+    const roundingSelect = document.getElementById('rounding');
+
+    function applyRounding(value, mode) {
+      if (mode === 'none') return value;
+      if (mode === 'round') return Math.round(value);
+      if (mode === 'ceil') return Math.ceil(value);
+      if (mode === 'floor') return Math.floor(value);
+      return value;
+    }
+
+    calcBtn.addEventListener('click', () => {
+      const n = parseInt(numPeopleInput.value, 10);
+      if (isNaN(n) || n <= 0) {
+        alert('人数を1以上で入力してください');
+        return;
+      }
+
+      // 名前を取得（空なら「◯人目」）
+      const nameInputs = document.querySelectorAll('.person-name-input');
+      const names = [];
+      for (let i = 1; i <= n; i++) {
+        const input = Array.from(nameInputs).find(el => parseInt(el.dataset.index, 10) === i);
+        const val = input && input.value.trim() ? input.value.trim() : i + '人目';
+        names.push(val);
+      }
+
+      // 各人の合計金額
+      const totals = new Array(n).fill(0);
+      let totalAll = 0;
+
+      const rows = itemsTableBody.querySelectorAll('tr');
+      rows.forEach((row) => {
+        const priceInput = row.querySelector('.item-price-input');
+        const participantsInput = row.querySelector('.item-participants-input');
+        const price = parseFloat(priceInput.value);
+
+        if (isNaN(price) || price <= 0) {
+          return; // 金額が入っていない行はスキップ
+        }
+
+        // 参加者をパース（1〜n の番号）
+        const raw = participantsInput.value;
+        const indices = raw
+          .split(/[,、\s]+/)
+          .map(s => s.trim())
+          .filter(s => s.length > 0)
+          .map(s => parseInt(s, 10))
+          .filter(num => !isNaN(num) && num >= 1 && num <= n);
+
+        if (indices.length === 0) {
+          return; // 誰も参加していない行はスキップ
+        }
+
+        const share = price / indices.length;
+        totalAll += price;
+
+        indices.forEach(idx => {
+          totals[idx - 1] += share;
+        });
+      });
+
+      const roundingMode = roundingSelect.value;
+
+      // 結果出力
+      if (totalAll === 0) {
+        resultContainer.innerHTML = '<p class="small">有効な明細がありません。金額と参加者を入力してください。</p>';
+        return;
+      }
+
+      let html = '';
+      html += '<p class="small">※ 表示金額は「端数処理：' + roundingSelect.options[roundingSelect.selectedIndex].text + '」を適用しています。</p>';
+      html += '<table><thead><tr><th>人</th><th>支払金額（円）</th></tr></thead><tbody>';
+
+      totals.forEach((amount, i) => {
+        const rounded = applyRounding(amount, roundingMode);
+        html += '<tr><td>' + names[i] + '</td><td>' + rounded.toLocaleString('ja-JP') + '</td></tr>';
+      });
+
+      html += '</tbody></table>';
+      html += '<p class="small">合計金額（入力した明細の合計）：<strong>' + totalAll.toLocaleString('ja-JP') + ' 円</strong></p>';
+      resultContainer.innerHTML = html;
+    });
+  </script>
+</body>
+</html>
